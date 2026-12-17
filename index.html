@@ -549,7 +549,7 @@ async function saveXls(groups,name){
     const wb=new ExcelJS.Workbook(),st=settings(),firm=st.firm??"Kreyam Biz Pvt. Ltd.",imgId={};
     const pic=async r=>{if(imgId[r.id]!==undefined)return imgId[r.id];const b=await jpegB64(img(r));imgId[r.id]=b?wb.addImage({base64:b,extension:"jpeg"}):null;return imgId[r.id]};
     const head=(ws,cols)=>{const h=ws.getRow(ws.rowCount+1);cols.forEach((c,i)=>{h.getCell(i+1).value=c});h.font={bold:true};h.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFE3ECF0"}};h.height=22;return h.number};
-    const put=async(ws,r,cells,picCol)=>{const row=ws.addRow(cells);row.height=52;row.alignment={vertical:"middle"};const id=await pic(r);if(id!=null)ws.addImage(id,{tl:{col:picCol-1+0.08,row:row.number-1+0.06},ext:{width:78,height:62}});return row};
+    const put=async(ws,r,cells,picCol)=>{const row=ws.addRow(cells);row.height=52;row.alignment={vertical:"middle"};const id=await pic(r);if(id!=null)ws.addImage(id,{tl:{col:picCol-1+0.08,row:row.number-1+0.06},ext:{width:78,height:62},editAs:"oneCell"});return row};
     // stock sheet
     const {rows}=calc();
     const ws=wb.addWorksheet("Stock");
