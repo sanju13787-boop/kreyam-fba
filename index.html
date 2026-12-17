@@ -146,7 +146,7 @@ td select{max-width:9.5em;min-height:40px;padding:6px}
   <h2>3. Party મુજબ order</h2>
   <div class="tools" style="margin-top:4px">
     <p class="hint" style="margin:0">દરેક code ને Party સોંપો એટલે અહીં party પ્રમાણે order તૈયાર થશે. "PDF" દબાવો એટલે ફોટા સાથેનો order PDF બનશે, જે WhatsApp માં મોકલી શકાય.</p>
-    <button type="button" id="pdfAll">બધા order નો PDF</button>
+    <div class="pb"><button type="button" id="pdfAll">બધા order નો PDF</button><button type="button" id="xlsAll">Excel (ફોટા સાથે)</button></div>
   </div>
   <div id="pmsg" role="status" class="cnt"></div>
   <div class="pgrid" id="parties"></div>
@@ -353,7 +353,7 @@ function render(){
   $("parties").innerHTML=groups.length?groups.map((g,i)=>`<div class="party${g.p?"":" none"}">
     <div class="ph"><div><h3>${g.p?esc(g.p.name):"Party નક્કી નથી"}</h3><small>${g.p?.phone?esc(g.p.phone)+" · ":""}${g.items.length} code</small></div><b>${g.items.reduce((a,r)=>a+r.o,0)} જોડી</b></div>
     ${g.items.map(r=>`<div class="it"><img class="th s" src="${esc(img(r))}" alt="" loading="lazy"><span>${esc(r.code)}</span><em>${r.o}</em></div>`).join("")}
-    <div class="pb"><button type="button" class="pri" data-pdf="${g.p?esc(g.p.id):""}">PDF</button>${g.p?`<button type="button" data-copy="${esc(g.p.id)}">Copy text</button>`:`<span class="hint" style="margin:0;align-self:center">ઉપર ટેબલમાં party સોંપો.</span>`}</div></div>`).join(""):`<div class="hint">હાલ કંઈ મંગાવવાનું નથી.</div>`;
+    <div class="pb"><button type="button" class="pri" data-pdf="${g.p?esc(g.p.id):""}">PDF</button><button type="button" data-xls="${g.p?esc(g.p.id):""}">Excel</button>${g.p?`<button type="button" data-copy="${esc(g.p.id)}">Copy text</button>`:`<span class="hint" style="margin:0;align-self:center">ઉપર ટેબલમાં party સોંપો.</span>`}</div></div>`).join(""):`<div class="hint">હાલ કંઈ મંગાવવાનું નથી.</div>`;
   // manage lists
   const opts=`<option value="">—</option>`+P.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("");
   const cp=$("cParty").value;$("cParty").innerHTML=opts;$("cParty").value=cp;
@@ -527,6 +527,56 @@ $("bkIn").onchange=async e=>{
   }catch(err){bkMsg("ફાઇલ વંચાઈ નહીં: "+(err?.message||err),1)}
   e.target.value="";
 };
+/* ---- Excel with photos ---- */
+let xlP=null;
+function loadXl(){
+  if(window.ExcelJS)return Promise.resolve();
+  if(xlP)return xlP;
+  const urls=["https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js","https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"];
+  xlP=(async()=>{for(const u of urls){try{await new Promise((ok,bad)=>{const s=document.createElement("script");s.src=u;s.onload=ok;s.onerror=()=>{s.remove();bad()};document.head.appendChild(s)});if(window.ExcelJS)return}catch(e){}}xlP=null;throw new Error("Excel સાધન લોડ ન થયું — ઇન્ટરનેટ તપાસો.")})();
+  return xlP;
+}
+async function jpegB64(src){
+  if(/^data:image\/jpeg;base64,/.test(src))return src.split(",")[1];
+  const im=await loadImg(src);if(!im)return null;
+  const c=document.createElement("canvas");c.width=im.width;c.height=im.height;const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0);
+  return c.toDataURL("image/jpeg",.85).split(",")[1];
+}
+async function saveXls(groups,name){
+  pmsg("Excel બને છે…");
+  try{
+    await loadXl();
+    const wb=new ExcelJS.Workbook(),st=settings(),firm=st.firm??"Kreyam Biz Pvt. Ltd.",imgId={};
+    const pic=async r=>{if(imgId[r.id]!==undefined)return imgId[r.id];const b=await jpegB64(img(r));imgId[r.id]=b?wb.addImage({base64:b,extension:"jpeg"}):null;return imgId[r.id]};
+    const head=(ws,cols)=>{const h=ws.getRow(ws.rowCount+1);cols.forEach((c,i)=>{h.getCell(i+1).value=c});h.font={bold:true};h.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFE3ECF0"}};h.height=22;return h.number};
+    const put=async(ws,r,cells,picCol)=>{const row=ws.addRow(cells);row.height=52;row.alignment={vertical:"middle"};const id=await pic(r);if(id!=null)ws.addImage(id,{tl:{col:picCol-1+0.08,row:row.number-1+0.06},ext:{width:78,height:62}});return row};
+    // stock sheet
+    const {rows}=calc();
+    const ws=wb.addWorksheet("Stock");
+    ws.columns=[{width:6},{width:13},{width:26},{width:16},{width:11},{width:11},{width:11},{width:20}];
+    ws.addRow([firm+" — Stock "+today()]).font={bold:true,size:14};ws.addRow([]);
+    head(ws,["ક્રમ","ફોટો","Code","પ્રકાર","જોઈએ","Stock","મંગાવો","Party"]);ws.views=[{state:"frozen",ySplit:3}];
+    const P=parties(),pn=id=>P.find(p=>p.id===id)?.name||"";
+    let i=0;for(const r of rows)await put(ws,r,[++i,"",r.code,r.type,r.n||0,+r.stock||0,r.o||0,pn(r.party)],2);
+    // order sheets
+    for(const g of groups){
+      const nm=(g.p?g.p.name:"Party baki").replace(/[\\/?*\[\]:]/g," ").slice(0,28)||"Order";
+      const o=wb.addWorksheet(wb.getWorksheet(nm)?nm+" 2":nm);
+      o.columns=[{width:6},{width:13},{width:28},{width:16},{width:12}];
+      o.addRow(["Purchase order — "+today()]).font={bold:true,size:14};
+      o.addRow([firm]);o.addRow([(g.p?g.p.name:"Party નક્કી નથી")+(g.p?.phone?"  ·  "+g.p.phone:"")]).font={bold:true,size:13};o.addRow([]);
+      head(o,["ક્રમ","ફોટો","Code","પ્રકાર","જોડી"]);
+      let n=0;for(const r of g.items)await put(o,r,[++n,"",r.code,r.type,r.o],2);
+      const t=o.addRow(["","","કુલ","",g.items.reduce((a,r)=>a+r.o,0)]);t.font={bold:true};
+    }
+    const buf=await wb.xlsx.writeBuffer();
+    const filename=(name.replace(/[^A-Za-z0-9\u0A80-\u0AFF ._-]+/g," ").replace(/\s+/g," ").trim()||"FBA")+".xlsx";
+    await saveBlob(new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}),filename);
+    pmsg("Excel સચવાઈ ગયું: "+filename);
+  }catch(e){pmsg(e?.code==="declined"?"રદ કર્યું.":"Excel ન બન્યું: "+(e?.message||e),1)}
+}
+$("parties").addEventListener("click",e=>{const b=e.target.closest("[data-xls]");if(!b)return;const g=orderGroups(b.dataset.xls);saveXls(g,`Order ${g[0]?.p?.name||"Party baki"} ${today()}`)});
+$("xlsAll").onclick=()=>saveXls(orderGroups(),`FBA stock and orders ${today()}`);
 $("pdfAll").onclick=()=>savePdf(orderGroups(),`Order all ${today()}`);
 
 render();
