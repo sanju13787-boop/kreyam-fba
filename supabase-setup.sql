@@ -1,6 +1,6 @@
 -- FBA stock calculator: Supabase setup
 -- Supabase > SQL Editor માં આખું paste કરી "Run" દબાવો.
--- છેલ્લી લાઇનમાં 'TAMARO_PIN' ની જગ્યાએ તમારો PIN લખો (જેમ કે 4826).
+-- PIN પેજ પહેલી વાર ખોલો ત્યારે જે લખશો તે સેટ થશે (ફક્ત એકવાર).
 
 create table if not exists public.fba_store (
   kind text not null,
@@ -24,6 +24,9 @@ revoke all on public.fba_config from anon, authenticated;
 create or replace function public.fba_check(p_pin text) returns void
 language plpgsql security definer set search_path = public as $$
 begin
+  if not exists (select 1 from fba_config) then
+    raise exception 'no pin set';
+  end if;
   if not exists (select 1 from fba_config
                  where pin_hash = encode(sha256(convert_to(coalesce(p_pin,''), 'UTF8')), 'hex')) then
     raise exception 'wrong pin';
@@ -54,7 +57,23 @@ revoke all on function public.fba_check(text) from public, anon, authenticated;
 grant execute on function public.fba_load(text) to anon, authenticated;
 grant execute on function public.fba_save(text, text, text, jsonb) to anon, authenticated;
 
--- PIN સેટ કરો / બદલો:
-insert into public.fba_config(only_one, pin_hash)
-values (true, encode(sha256(convert_to('TAMARO_PIN', 'UTF8')), 'hex'))
-on conflict (only_one) do update set pin_hash = excluded.pin_hash;
+-- પહેલો PIN: ફક્ત ત્યારે જ ચાલે જ્યારે હજી કોઈ PIN ન હોય
+create or replace function public.fba_setup(p_pin text) returns text
+language plpgsql security definer set search_path = public as $$
+begin
+  if exists (select 1 from fba_config) then
+    raise exception 'pin already set';
+  end if;
+  if length(coalesce(p_pin,'')) < 4 then
+    raise exception 'pin too short';
+  end if;
+  insert into fba_config(only_one, pin_hash)
+  values (true, encode(sha256(convert_to(p_pin, 'UTF8')), 'hex'));
+  return 'ok';
+end $$;
+grant execute on function public.fba_setup(text) to anon, authenticated;
+
+-- PIN ભૂલી જાઓ તો અહીંથી બદલો ('NAVO_PIN' ની જગ્યાએ લખી ફક્ત આ 3 લાઇન Run કરો):
+-- insert into public.fba_config(only_one, pin_hash)
+-- values (true, encode(sha256(convert_to('NAVO_PIN', 'UTF8')), 'hex'))
+-- on conflict (only_one) do update set pin_hash = excluded.pin_hash;

@@ -242,7 +242,7 @@ td select{max-width:9.5em;min-height:40px;padding:6px}
 #pinForm input{font-size:22px;text-align:center;letter-spacing:.3em;padding:10px;border:1px solid var(--line);border-radius:6px;background:var(--in)}
 #pinErr{color:var(--red);font-size:14px;min-height:1.2em}
 </style>
-<div id="pinBox" hidden><form id="pinForm"><h2>PIN લખો</h2><p class="hint" style="margin:0">Online ડેટા ખોલવા માટે તમારો PIN લખો. આ device પર યાદ રહેશે.</p><input type="password" id="pinIn" inputmode="numeric" autocomplete="off" aria-label="PIN"><div id="pinErr"></div><button class="pri">ખોલો</button><button type="button" id="pinSkip" onclick="document.getElementById('pinBox').hidden=true">PIN વગર (ફક્ત આ browser)</button></form></div>
+<div id="pinBox" hidden><form id="pinForm"><h2>PIN લખો</h2><p class="hint" style="margin:0">Online ડેટા ખોલવા માટે તમારો PIN લખો. પહેલી વાર ખોલો ત્યારે જે PIN લખશો તે જ કાયમનો PIN બનશે. આ device પર યાદ રહેશે.</p><input type="password" id="pinIn" inputmode="numeric" autocomplete="off" aria-label="PIN"><div id="pinErr"></div><button class="pri">ખોલો</button><button type="button" id="pinSkip" onclick="document.getElementById('pinBox').hidden=true">PIN વગર (ફક્ત આ browser)</button></form></div>
 
 <script>
 {
@@ -545,6 +545,10 @@ async function connect(){
     }else{ov=fresh;online=true;saveLocal()}
     $("sync").textContent="Online સચવાય છે ✓";$("pinBox").hidden=true;render();
   }catch(e){
+    if(/no pin set/i.test(e.message)){
+      if(PIN.length<4){try{localStorage.removeItem("fba-pin")}catch(x){}PIN="";showPin("પહેલી વાર: ઓછામાં ઓછા 4 અંકનો નવો PIN લખો.");return}
+      try{await rpc("fba_setup",{p_pin:PIN});say("નવો PIN સેટ થયો.");return connect()}catch(x){showPin("PIN સેટ ન થયો: "+x.message);return}
+    }
     if(/pin/i.test(e.message)){try{localStorage.removeItem("fba-pin")}catch(x){}PIN="";showPin("PIN ખોટો છે.");}
     else $("sync").textContent="Offline — આ browser માં સચવાય છે";
   }
